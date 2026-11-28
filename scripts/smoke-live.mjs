@@ -1,6 +1,9 @@
 /**
  * Live full-flow smoke test against the real Exness Trader API.
  *
+ * Reads credentials from the environment, falling back to a .env file in
+ * the repo root (simple KEY=VALUE parsing; no dotenv dependency).
+ *
  * Required environment variables:
  *   EXNESS_API_KEY          exnsk-... public API key identifier
  *   EXNESS_PRIVATE_KEY      hex/base64 seed or PEM private signing key
@@ -20,6 +23,29 @@ import {
   ExnessClient,
   ExnessApiError,
 } from '../dist/index.js';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
+/** Loads KEY=VALUE lines from .env without overriding real env vars. */
+function loadDotEnv() {
+  const file = path.resolve(import.meta.dirname, '../.env');
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch {
+    return;
+  }
+  for (const line of text.split('\n')) {
+    const match = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
+    if (!match || line.trim().startsWith('#')) continue;
+    const [, name, raw] = match;
+    const value = raw.replace(/^['"]|['"]$/g, '');
+    if (process.env[name] === undefined && value !== '') {
+      process.env[name] = value;
+    }
+  }
+}
+loadDotEnv();
 
 const apiKey = process.env.EXNESS_API_KEY;
 const privateKey = process.env.EXNESS_PRIVATE_KEY;
