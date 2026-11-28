@@ -86,6 +86,9 @@ export class TicksStream extends BaseStream {
       this.emitWsError(body);
       return;
     }
+    // Command acknowledgements (e.g. `{ id, code: "200" }`) confirm
+    // subscribe/unsubscribe requests and carry no tick payload.
+    if (body.id !== undefined && body.code !== undefined) return;
     this.emit('error', new ExnessWsError(`Unknown ticks message: ${text}`));
   }
 

@@ -156,6 +156,36 @@ test('WebSocket error responses are surfaced on the error channel', async () => 
   }
 });
 
+test('command acknowledgements are ignored without an error', async () => {
+  const server = await startFakeWsServer();
+  try {
+    const stream = eventsStream(server);
+    await stream.connect();
+    const errors: Error[] = [];
+    const events: WSTradingEvent[] = [];
+    stream.on('error', (err: Error) => errors.push(err));
+    stream.on('event', (event: WSTradingEvent) => events.push(event));
+
+    // The live server confirms subscribe/unsubscribe with { id, code: "200" }.
+    server.sendText(JSON.stringify({ id: 'sub-1', code: '200' }));
+    server.sendText(
+      JSON.stringify({
+        event_type: 'account_state_event',
+        event_time: 't',
+        payload: { account_state: { balance: '1', equity: '1', used_margin: '0' } },
+      }),
+    );
+    await sleep(50);
+
+    assert.equal(errors.length, 0);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].event_type, 'account_state_event');
+    stream.close();
+  } finally {
+    await server.close();
+  }
+});
+
 test('active subscriptions are resubscribed after reconnect', async () => {
   const server = await startFakeWsServer();
   try {

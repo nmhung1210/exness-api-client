@@ -53,6 +53,9 @@ const gatewayUrl = process.env.EXNESS_GATEWAY_URL;
 const accountId = process.env.EXNESS_ACCOUNT_ID;
 const instrument = process.env.EXNESS_INSTRUMENT ?? 'BTCUSD';
 const volume = process.env.EXNESS_VOLUME ?? '0.01';
+// Open 2x the close volume so that the partial-close step leaves a
+// genuinely open remainder to close fully afterwards.
+const openVolume = process.env.EXNESS_OPEN_VOLUME ?? (Number(volume) * 2).toString();
 
 for (const [name, value] of Object.entries({ apiKey, privateKey, gatewayUrl, accountId })) {
   if (!value) {
@@ -65,7 +68,7 @@ const ok = (label) => console.log(`  ✔ ${label}`);
 const step = (label) => console.log(`\n▸ ${label}`);
 const fail = (err) => {
   console.error(`  ✖ FAILED: ${err instanceof ExnessApiError
-    ? `HTTP ${err.httpStatus} code=${err.code} ${err.errorMessage}${err.body ? ` body=${String(err.body).slice(0, 300)}` : ''}`
+    ? `HTTP ${err.httpStatus} code=${err.code} ${err.errorMessage ?? ''} — ${err.message}`
     : (err?.stack ?? err)}`);
   throw err;
 };
@@ -139,7 +142,7 @@ try {
     (event) => event.event_type === 'trading_state_snapshot',
     15_000,
     'trading_state_snapshot',
-  ).catch((err) => {
+  ).catch(() => {
     events.subscribeTransactions();
     return waitForEvent(events, (event) => event.event_type === 'trading_state_snapshot', 15_000, 'trading_state_snapshot');
   });
@@ -149,11 +152,11 @@ try {
   events.subscribeHmr([instrument]);
   ok('subscribed: transactions, account_state, instruments, hmr');
 
-  step(`Trading: open position ${instrument} buy ${volume}`);
+  step(`Trading: open position ${instrument} buy ${openVolume}`);
   const openAck = await client.openPosition(accountId, {
     instrument,
     side: 'buy',
-    volume,
+    volume: openVolume,
   });
   ok(`ACK operation_id=${openAck.operation_id} client_request_id=${openAck.client_request_id}`);
   if (!openAck.operation_id) throw new Error('ACK missing operation_id');
@@ -180,16 +183,15 @@ try {
 
   if (positionId) {
     step('Trading: attach SLTP to position');
-    const lastCandle = candles.candles?.at(-1);
-    const close = typeof lastCandle?.close === 'number' ? lastCandle.close : undefined;
-    const entry = Number(position?.open_price ?? 0) || close;
+    const entry = Number(position?.open_price ?? 0);
+    const digits = conditions.point_digits ?? 2;
     const sltpAck = await client.placePendingOrder(
       accountId,
       {
         position_id: positionId,
         type: 'sltp',
-        stop_loss_price: (entry * 0.98).toFixed(conditions.point_digits ?? 2),
-        take_profit_price: (entry * 1.02).toFixed(conditions.point_digits ?? 2),
+        stop_loss_price: (entry * 0.98).toFixed(digits),
+        take_profit_price: (entry * 1.02).toFixed(digits),
       },
       `smoke-sltp-${Date.now()}`,
     );
@@ -201,7 +203,46 @@ try {
       30_000,
       'SLTP transaction_event',
     );
-    ok(`SLTP ${sltpTx.status}${sltpTx.error_message ? ` (${sltpTx.error_message})` : ''}`);
+    const sltpOrder = sltpTx.payload.orders?.find(
+      (order) => order.order_type === 'sltp' && order.state === 'placed',
+    );
+    ok(`SLTP ${sltpTx.status}; sltp order_id=${sltpOrder?.order_id ?? '-'}${sltpTx.error_message ? ` (${sltpTx.error_message})` : ''}`);
+
+    if (sltpOrder) {
+      step('Trading: modify SLTP order');
+      const newSl = (entry * 0.97).toFixed(digits);
+      const modifyAck = await client.modifyOrder(
+        accountId,
+        sltpOrder.order_id,
+        { stop_loss_price: newSl },
+        `smoke-modify-${Date.now()}`,
+      );
+      const modifyTx = await waitForEvent(
+        events,
+        (event) =>
+          event.event_type === 'transaction_event' &&
+          event.operation_id === modifyAck.operation_id,
+        30_000,
+        'modify transaction_event',
+      );
+      ok(`modify ${modifyTx.status}${modifyTx.error_message ? ` (${modifyTx.error_message})` : ''}`);
+
+      step('Trading: cancel SLTP order');
+      const cancelAck = await client.cancelPendingOrder(
+        accountId,
+        sltpOrder.order_id,
+        `smoke-cancel-${Date.now()}`,
+      );
+      const cancelTx = await waitForEvent(
+        events,
+        (event) =>
+          event.event_type === 'transaction_event' &&
+          event.operation_id === cancelAck.operation_id,
+        30_000,
+        'cancel transaction_event',
+      );
+      ok(`cancel ${cancelTx.status}${cancelTx.error_message ? ` (${cancelTx.error_message})` : ''}`);
+    }
 
     step('Trading: partial close');
     const closeAck = await client.closePosition(accountId, positionId, {
@@ -215,11 +256,27 @@ try {
       30_000,
       'partial close transaction_event',
     );
-    const remaining = partialTx.payload.positions?.find((p) => p.position_id === positionId);
-    ok(`partial close ${partialTx.status}; remaining volume=${remaining?.volume ?? '0 (closed)'}`);
+    if (partialTx.status !== 'success') {
+      throw new Error(`partial close failed: ${partialTx.error_code} ${partialTx.error_message}`);
+    }
+    const remainingPosition = partialTx.payload.positions?.find(
+      (p) => p.position_id === positionId,
+    );
+    const remainingVolume = remainingPosition?.volume;
+    ok(`partial close success; remaining volume=${remainingVolume ?? '0 (position closed)'}`);
+    if (!remainingPosition || remainingPosition.state !== 'open' || Number(remainingVolume) <= 0) {
+      throw new Error(
+        `expected position ${positionId} to remain open after partial close, got ${JSON.stringify(remainingPosition)}`,
+      );
+    }
 
     step('Trading: full close');
-    const fullCloseAck = await client.closePosition(accountId, positionId, undefined, `smoke-close-${Date.now()}`);
+    const fullCloseAck = await client.closePosition(
+      accountId,
+      positionId,
+      undefined,
+      `smoke-close-${Date.now()}`,
+    );
     const fullTx = await waitForEvent(
       events,
       (event) =>
@@ -228,7 +285,13 @@ try {
       30_000,
       'full close transaction_event',
     );
-    ok(`full close ${fullTx.status}${fullTx.error_message ? ` (${fullTx.error_message})` : ''}`);
+    if (fullTx.status !== 'success') {
+      throw new Error(`full close failed: ${fullTx.error_code} ${fullTx.error_message}`);
+    }
+    const closedPosition = fullTx.payload.positions?.find(
+      (p) => p.position_id === positionId,
+    );
+    ok(`full close success; position state=${closedPosition?.state ?? 'closed'}`);
   }
 
   step('Ticks stream');

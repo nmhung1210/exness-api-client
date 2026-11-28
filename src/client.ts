@@ -513,5 +513,6 @@ export class ExnessClient {
 
 function normalizeBaseUrl(url: string | undefined): string | undefined {
   if (url === undefined) return undefined;
-  return url.replace(/\/+$/, '') || undefined;
+  const withScheme = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+  return withScheme.replace(/\/+$/, '') || undefined;
 }
