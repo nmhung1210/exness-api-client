@@ -49,6 +49,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js",
+    "bot": "node examples/hft-bot/bot.mjs",
     "docs": "typedoc",
     "prepublishOnly": "npm run clean && npm run build && npm test"
   },
