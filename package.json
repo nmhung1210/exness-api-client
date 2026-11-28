@@ -1,0 +1,58 @@
+{
+  "name": "exness-api-client",
+  "version": "0.1.0",
+  "description": "Zero-dependency TypeScript client for the Exness Trader API (REST + WebSocket): signed Ed25519 requests, trading operations, market data, history, and realtime streams.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "exness",
+    "trading",
+    "forex",
+    "api",
+    "trader-api",
+    "rest",
+    "websocket",
+    "ed25519",
+    "market-data",
+    "typescript"
+  ],
+  "author": "Hung Nguyen",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nmhung1210/exness-api-client.git"
+  },
+  "bugs": {
+    "url": "https://github.com/nmhung1210/exness-api-client/issues"
+  },
+  "homepage": "https://github.com/nmhung1210/exness-api-client#readme",
+  "engines": {
+    "node": ">=18.17.0"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist dist-test docs/api",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js",
+    "docs": "typedoc",
+    "prepublishOnly": "npm run clean && npm run build && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "typedoc": "^0.27.9",
+    "typescript": "^5.7.3"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "entryPoints": ["src/index.ts"],
+  "out": "docs/api",
+  "exclude": ["**/*.test.ts", "test/**"],
+  "readme": "none",
+  "cleanOutputDir": true,
+  "sort": ["source-order"],
+  "tsconfig": "tsconfig.json"
+}

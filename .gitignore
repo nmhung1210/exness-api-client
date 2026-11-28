@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-test/
+docs/api/
+*.log
+.env
+.env.*
+!.env.example
+coverage/
+.DS_Store
