@@ -93,8 +93,8 @@ test('FrameParser parses successive frames from one chunk', () => {
   const b = Buffer.from([0x81, 3, ...Buffer.from('def')]);
   const frames = parser.push(Buffer.concat([a, b]));
   assert.equal(frames.length, 2);
-  assert.equal(frames[0]!.payload.toString(), 'abc');
-  assert.equal(frames[1]!.payload.toString(), 'def');
+  assert.equal(frames[0].payload.toString(), 'abc');
+  assert.equal(frames[1].payload.toString(), 'def');
 });
 
 test('FrameParser parses 16-bit and 64-bit lengths', () => {
@@ -121,8 +121,8 @@ test('FrameParser parses 16-bit and 64-bit lengths', () => {
   ]);
   const frames = parser.push(Buffer.concat([mediumFrame, largeFrame]));
   assert.equal(frames.length, 2);
-  assert.ok(frames[0]!.payload.equals(medium));
-  assert.ok(frames[1]!.payload.equals(large));
+  assert.ok(frames[0].payload.equals(medium));
+  assert.ok(frames[1].payload.equals(large));
 });
 
 test('FrameParser rejects masked server frames', () => {

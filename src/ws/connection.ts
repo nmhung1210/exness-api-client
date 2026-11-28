@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 import type { KeyObject } from 'node:crypto';
-import net from 'node:net';
+import type net from 'node:net';
 import { ExnessWsError } from '../errors.js';
 import { buildSignedHeaders } from '../signing.js';
 import { FrameParser, Opcode, encodeClientFrame } from './frames.js';

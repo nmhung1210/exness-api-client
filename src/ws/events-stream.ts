@@ -8,7 +8,9 @@ import {
   BaseStream,
   type BaseStreamOptions,
   type ReconnectOptions,
+  type ReconnectInfo,
 } from './stream-base.js';
+import type { CloseInfo } from './connection.js';
 
 /** Options for {@link EventsStream}. */
 export interface EventsStreamOptions extends BaseStreamOptions {
@@ -26,7 +28,7 @@ export interface EventsStreamOptions extends BaseStreamOptions {
  *
  * Emits:
  * - `'event'` — `(event: WSTradingEvent)` for every typed server event.
- * - `'open'` — `(info)` connection established.
+   * - `'open'`, `'reconnect'`, `'error'`, `'close'` — see the base class.
  * - `'error'` — `(err: Error)` transport or rejection errors.
  * - `'close'` — `(info: CloseInfo)` final close.
  *
@@ -61,14 +63,37 @@ export class EventsStream extends BaseStream {
     }
   }
 
+  /**
+   * Typed event subscription. Supported events:
+   * - `'event'` — `(event: WSTradingEvent)` for every typed server event.
+   * - `'open'`, `'reconnect'`, `'error'`, `'close'` — see the base class.
+   */
+  override on(event: 'event', listener: (event: WSTradingEvent) => void): this;
+  override on(event: 'open', listener: () => void): this;
+  override on(event: 'reconnect', listener: (info: ReconnectInfo) => void): this;
+  override on(event: 'error', listener: (err: Error) => void): this;
+  override on(event: 'close', listener: (info: CloseInfo) => void): this;
+  override on(
+    event: string | symbol,
+    listener: (...args: never[]) => void,
+  ): this;
+  override on(
+    event: string | symbol,
+    listener: (...args: never[]) => void,
+  ): this {
+    // `listener` is a genuine function at runtime; the cast bridges the
+    // EventEmitter `(...args: any[])` signature to the typed overloads.
+    return super.on(event, listener as never);
+  }
+
   protected onTextMessage(text: string): void {
     const body = this.parseMessage(text);
     if (body === null) return;
-    if (typeof body['event_type'] === 'string') {
-      this.emit('event', body as unknown as WSTradingEvent);
+    if (typeof body.event_type === 'string') {
+      this.emit('event', body);
       return;
     }
-    if (typeof body['error_message'] === 'string') {
+    if (typeof body.error_message === 'string') {
       this.emitWsError(body);
       return;
     }
@@ -136,7 +161,7 @@ export class EventsStream extends BaseStream {
     add: boolean,
   ): void {
     for (let i = this.activeSubscriptions.length - 1; i >= 0; i--) {
-      if (sameSubscription(this.activeSubscriptions[i]!, subscription)) {
+      if (sameSubscription(this.activeSubscriptions[i], subscription)) {
         this.activeSubscriptions.splice(i, 1);
       }
     }

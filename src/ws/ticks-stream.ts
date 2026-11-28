@@ -4,6 +4,7 @@ import { ExnessWsError } from '../errors.js';
 import {
   BaseStream,
   type BaseStreamOptions,
+  type ReconnectInfo,
   type ReconnectOptions,
 } from './stream-base.js';
 import type { CloseInfo } from './connection.js';
@@ -51,14 +52,37 @@ export class TicksStream extends BaseStream {
     }
   }
 
+  /**
+   * Typed event subscription. Supported events:
+   * - `'tick'` — `(tick: WSTick)` for each tick message.
+   * - `'open'`, `'reconnect'`, `'error'`, `'close'` — see the base class.
+   */
+  override on(event: 'tick', listener: (tick: WSTick) => void): this;
+  override on(event: 'open', listener: () => void): this;
+  override on(event: 'reconnect', listener: (info: ReconnectInfo) => void): this;
+  override on(event: 'error', listener: (err: Error) => void): this;
+  override on(event: 'close', listener: (info: CloseInfo) => void): this;
+  override on(
+    event: string | symbol,
+    listener: (...args: never[]) => void,
+  ): this;
+  override on(
+    event: string | symbol,
+    listener: (...args: never[]) => void,
+  ): this {
+    // `listener` is a genuine function at runtime; the cast bridges the
+    // EventEmitter `(...args: any[])` signature to the typed overloads.
+    return super.on(event, listener as never);
+  }
+
   protected onTextMessage(text: string): void {
     const body = this.parseMessage(text);
     if (body === null) return;
-    if (typeof body['instrument'] === 'string') {
-      this.emit('tick', body as unknown as WSTick);
+    if (typeof body.instrument === 'string') {
+      this.emit('tick', body);
       return;
     }
-    if (typeof body['error_message'] === 'string') {
+    if (typeof body.error_message === 'string') {
       this.emitWsError(body);
       return;
     }
@@ -72,7 +96,7 @@ export class TicksStream extends BaseStream {
   subscribe(instruments: string[]): void {
     this.sendText(ticksSubscribeMessage(instruments));
     for (let i = this.activeInstruments.length - 1; i >= 0; i--) {
-      if (arraysEqual(this.activeInstruments[i]!, instruments)) {
+      if (arraysEqual(this.activeInstruments[i], instruments)) {
         this.activeInstruments.splice(i, 1);
       }
     }
@@ -88,7 +112,7 @@ export class TicksStream extends BaseStream {
       }),
     );
     for (let i = this.activeInstruments.length - 1; i >= 0; i--) {
-      if (arraysEqual(this.activeInstruments[i]!, instruments)) {
+      if (arraysEqual(this.activeInstruments[i], instruments)) {
         this.activeInstruments.splice(i, 1);
       }
     }

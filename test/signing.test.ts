@@ -87,16 +87,16 @@ test('buildSignedHeaders signs the payload bytes verifiable with the public key'
   assert.equal(headers['EXN-SIGN-VERSION'], '1');
 
   // EXN-DATA is base64url without padding and decodes to the signed payload.
-  assert.ok(!headers['EXN-DATA']!.includes('='));
-  const decoded = Buffer.from(headers['EXN-DATA']!, 'base64url');
+  assert.ok(!headers['EXN-DATA'].includes('='));
+  const decoded = Buffer.from(headers['EXN-DATA'], 'base64url');
   const payload = JSON.parse(decoded.toString('utf8')) as Record<string, unknown>;
-  assert.equal(payload['method'], 'GET');
-  assert.equal(payload['idempotency_key'], '');
-  assert.equal(payload['path'], '/v1/configuration/accounts/123456789/account');
+  assert.equal(payload.method, 'GET');
+  assert.equal(payload.idempotency_key, '');
+  assert.equal(payload.path, '/v1/configuration/accounts/123456789/account');
 
   // EXN-SIGN verifies against the public key over the decoded payload bytes.
-  assert.ok(!headers['EXN-SIGN']!.includes('='));
-  const signature = Buffer.from(headers['EXN-SIGN']!, 'base64url');
+  assert.ok(!headers['EXN-SIGN'].includes('='));
+  const signature = Buffer.from(headers['EXN-SIGN'], 'base64url');
   const ok = cryptoVerify(
     null,
     decoded,

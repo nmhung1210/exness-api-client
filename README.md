@@ -242,6 +242,8 @@ Full API reference: run `npm run docs` and open `docs/api/`.
 
 ```sh
 npm install        # install dev dependencies (typescript, typedoc, @types/node)
+npm run lint       # type-aware ESLint (typescript-eslint)
+npm run lint:fix  # ESLint with autofix
 npm run build      # compile src/ -> dist/
 npm run typecheck  # strict type check of src/ and test/
 npm test           # compile and run the unit test suite (node:test)

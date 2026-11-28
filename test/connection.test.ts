@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, createHash } from 'node:crypto';
+import { generateKeyPairSync } from 'node:crypto';
 import { WsConnection, buildWsHandshakeHeaders, buildWsUrl } from '../src/ws/connection.js';
 import { startFakeWsServer, type FakeWsServer } from './helpers/ws-server.js';
 
@@ -48,9 +48,9 @@ test('handshake carries signed EXN headers and Sec-WebSocket-Key', async () => {
     const payload = JSON.parse(
       Buffer.from(String(headers['exn-data']), 'base64url').toString('utf8'),
     ) as Record<string, string>;
-    assert.equal(payload['method'], 'GET');
-    assert.equal(payload['path'], '/v1/server-events/accounts/1/ws/events');
-    assert.equal(payload['idempotency_key'], '');
+    assert.equal(payload.method, 'GET');
+    assert.equal(payload.path, '/v1/server-events/accounts/1/ws/events');
+    assert.equal(payload.idempotency_key, '');
 
     server.sendText('{"event_type":"account_state_event"}');
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -175,11 +175,11 @@ test('buildWsHandshakeHeaders produces GET-signed headers', () => {
   });
   assert.equal(headers['EXN-IDEMPOTENCY-KEY'], '');
   const payload = JSON.parse(
-    Buffer.from(headers['EXN-DATA']!, 'base64url').toString('utf8'),
+    Buffer.from(headers['EXN-DATA'], 'base64url').toString('utf8'),
   ) as Record<string, string>;
-  assert.equal(payload['method'], 'GET');
-  assert.equal(payload['path'], '/v1/server-events/accounts/9/ws/ticks');
-  assert.equal(payload['body_hash'], '47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU');
+  assert.equal(payload.method, 'GET');
+  assert.equal(payload.path, '/v1/server-events/accounts/9/ws/ticks');
+  assert.equal(payload.body_hash, '47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU');
 });
 
 test('WsConnection validates the server accept token', async () => {

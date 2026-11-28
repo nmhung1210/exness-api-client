@@ -231,7 +231,7 @@ export interface CandleBidAsk {
 }
 
 export interface CandleHistoryResponse {
-  candles?: Array<Candle | CandleBidAsk>;
+  candles?: (Candle | CandleBidAsk)[];
 }
 
 /** Real-time tick delivered through the ticks WebSocket stream. */

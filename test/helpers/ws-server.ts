@@ -1,4 +1,5 @@
 import http from 'node:http';
+import type { Duplex } from 'node:stream';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 
@@ -8,9 +9,9 @@ const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 class MaskedFrameParser {
   private buffer = Buffer.alloc(0);
 
-  push(chunk: Buffer): Array<{ opcode: number; payload: Buffer }> {
+  push(chunk: Buffer): { opcode: number; payload: Buffer }[] {
     this.buffer = Buffer.concat([this.buffer, chunk]);
-    const frames: Array<{ opcode: number; payload: Buffer }> = [];
+    const frames: { opcode: number; payload: Buffer }[] = [];
     for (;;) {
       if (this.buffer.length < 2) break;
       const opcode = this.buffer[0] & 0x0f;
@@ -106,14 +107,14 @@ export async function startFakeWsServer(
     res.writeHead(404).end();
   });
   const state: {
-    socket: import('node:stream').Duplex | null;
+    socket: Duplex | null;
     headers: Record<string, string | string[] | undefined>;
     path: string;
   } = { socket: null, headers: {}, path: '' };
 
-  const textWaiters: Array<(text: string) => void> = [];
-  const pongWaiters: Array<(payload: Buffer) => void> = [];
-  let receivedTexts: string[] = [];
+  const textWaiters: ((text: string) => void)[] = [];
+  const pongWaiters: ((payload: Buffer) => void)[] = [];
+  const receivedTexts: string[] = [];
   let connectionCount = 0;
 
   server.on('upgrade', (req, socket, head) => {
@@ -172,7 +173,7 @@ export async function startFakeWsServer(
     get receivedTexts() {
       return receivedTexts;
     },
-    on: emitter.on.bind(emitter) as typeof emitter.on,
+    on: emitter.on.bind(emitter),
     hasClient: () => state.socket !== null,
     async close() {
       state.socket?.destroy();

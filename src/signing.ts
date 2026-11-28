@@ -81,7 +81,7 @@ export function parseEd25519PrivateKey(input: KeyObject | string): KeyObject {
 function assertEd25519KeyObject(key: KeyObject): void {
   if (key.type !== 'private' || key.asymmetricKeyType !== 'ed25519') {
     throw new TypeError(
-      `Expected an Ed25519 private key, got '${key.asymmetricKeyType || key.type}'`,
+      `Expected an Ed25519 private key, got '${key.asymmetricKeyType ?? key.type}'`,
     );
   }
 }

@@ -122,13 +122,13 @@ test('typed server events are emitted as parsed objects', async () => {
     await sleep(50);
 
     assert.equal(events.length, 3);
-    assert.equal(events[0]!.event_type, 'trading_state_snapshot');
-    assert.equal(events[1]!.event_type, 'transaction_event');
-    if (events[1]!.event_type === 'transaction_event') {
+    assert.equal(events[0].event_type, 'trading_state_snapshot');
+    assert.equal(events[1].event_type, 'transaction_event');
+    if (events[1].event_type === 'transaction_event') {
       assert.equal(events[1].status, 'rejected');
       assert.equal(events[1].error_message, 'TRADING_RULE_INSUFFICIENT_MARGIN');
     }
-    assert.equal(events[2]!.event_type, 'hmr_update');
+    assert.equal(events[2].event_type, 'hmr_update');
     stream.close();
   } finally {
     await server.close();
@@ -149,7 +149,7 @@ test('WebSocket error responses are surfaced on the error channel', async () => 
     await sleep(50);
 
     assert.equal(errors.length, 1);
-    assert.match(errors[0]!.message, /MARKET_INSTRUMENT_NOT_FOUND/);
+    assert.match(errors[0].message, /MARKET_INSTRUMENT_NOT_FOUND/);
     stream.close();
   } finally {
     await server.close();
@@ -166,7 +166,7 @@ test('active subscriptions are resubscribed after reconnect', async () => {
       accountId: '7',
       reconnect: { enabled: true, initialDelayMs: 20, maxDelayMs: 50 },
     });
-    const reconnects: Array<{ attempt: number; delayMs: number }> = [];
+    const reconnects: { attempt: number; delayMs: number }[] = [];
     stream.on('reconnect', (info: { attempt: number; delayMs: number }) =>
       reconnects.push(info),
     );
@@ -192,8 +192,8 @@ test('active subscriptions are resubscribed after reconnect', async () => {
     assert.ok(server.getConnectionCount() >= 2);
     assert.ok(stream.isConnected);
     assert.equal(reconnects.length, 1);
-    assert.equal(reconnects[0]!.attempt, 1);
-    assert.equal(reconnects[0]!.delayMs, 20);
+    assert.equal(reconnects[0].attempt, 1);
+    assert.equal(reconnects[0].delayMs, 20);
     stream.close();
   } finally {
     await server.close();
@@ -286,8 +286,8 @@ test('ticks stream subscribes with the documented payload and emits ticks', asyn
     );
     await sleep(50);
     assert.equal(ticks.length, 1);
-    assert.equal(ticks[0]!.instrument, 'XAUUSD');
-    assert.equal(ticks[0]!.bid, 2310.12);
+    assert.equal(ticks[0].instrument, 'XAUUSD');
+    assert.equal(ticks[0].bid, 2310.12);
     stream.close();
   } finally {
     await server.close();

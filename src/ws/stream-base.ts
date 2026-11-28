@@ -127,7 +127,31 @@ export abstract class BaseStream extends EventEmitter {
 
   /** Whether the stream currently has an open connection. */
   get isConnected(): boolean {
-    return this.connection !== null && this.connection.isConnected;
+    return this.connection?.isConnected ?? false;
+  }
+
+  /**
+   * Typed event subscription. Supported events:
+   * - `'open'` — connection established.
+   * - `'reconnect'` — `(info: ReconnectInfo)` before each automatic retry.
+   * - `'error'` — `(err: Error)` genuine failures.
+   * - `'close'` — `(info: CloseInfo)` final close.
+   */
+  override on(event: 'open', listener: () => void): this;
+  override on(event: 'reconnect', listener: (info: ReconnectInfo) => void): this;
+  override on(event: 'error', listener: (err: Error) => void): this;
+  override on(event: 'close', listener: (info: CloseInfo) => void): this;
+  override on(
+    event: string | symbol,
+    listener: (...args: never[]) => void,
+  ): this;
+  override on(
+    event: string | symbol,
+    listener: (...args: never[]) => void,
+  ): this {
+    // `listener` is a genuine function at runtime; the cast bridges the
+    // EventEmitter `(...args: any[])` signature to the typed overloads.
+    return super.on(event, listener as never);
   }
 
   private async openConnection(): Promise<void> {

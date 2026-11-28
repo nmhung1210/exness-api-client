@@ -16,13 +16,13 @@ const keys = generateKeyPairSync('ed25519');
 /** Records request (url, init) and replays a scripted Response. */
 function recordingTransport(
   respond: (url: string, init: RequestInit) => Response | undefined,
-): { transport: Transport; calls: Array<{ url: string; init: RequestInit }> } {
-  const calls: Array<{ url: string; init: RequestInit }> = [];
-  const transport: Transport = async (url, init) => {
+): { transport: Transport; calls: { url: string; init: RequestInit }[] } {
+  const calls: { url: string; init: RequestInit }[] = [];
+  const transport: Transport = (url, init) => {
     calls.push({ url, init });
     const response = respond(url, init);
     if (response === undefined) throw new Error('unexpected request');
-    return response;
+    return Promise.resolve(response);
   };
   return { transport, calls };
 }
@@ -90,7 +90,7 @@ test('executor signs a GET request with empty idempotency key', async () => {
   });
 
   assert.deepEqual(result, { limits: {} });
-  const call = calls[0]!;
+  const call = calls[0];
   assert.equal(call.url, 'https://ap.example.com/v1/configuration/accounts/1/limits');
   assert.equal(call.init.method, 'GET');
 
@@ -104,12 +104,12 @@ test('executor signs a GET request with empty idempotency key', async () => {
 
   // Signed payload matches the transmitted request.
   const payload = JSON.parse(
-    Buffer.from(headers['EXN-DATA']!, 'base64url').toString('utf8'),
+    Buffer.from(headers['EXN-DATA'], 'base64url').toString('utf8'),
   ) as Record<string, string>;
-  assert.equal(payload['method'], 'GET');
-  assert.equal(payload['path'], '/v1/configuration/accounts/1/limits');
-  assert.equal(payload['idempotency_key'], '');
-  assert.equal(payload['body_hash'], computeBodyHash(undefined));
+  assert.equal(payload.method, 'GET');
+  assert.equal(payload.path, '/v1/configuration/accounts/1/limits');
+  assert.equal(payload.idempotency_key, '');
+  assert.equal(payload.body_hash, computeBodyHash(undefined));
 });
 
 test('executor signs a POST request body hash and idempotency key', async () => {
@@ -131,7 +131,7 @@ test('executor signs a POST request body hash and idempotency key', async () => 
     idempotencyKey: 'my-key-1',
   });
 
-  const call = calls[0]!;
+  const call = calls[0];
   assert.equal(call.init.method, 'POST');
   assert.equal(call.init.body, JSON.stringify(body));
   const headers = call.init.headers as Record<string, string>;
@@ -139,11 +139,11 @@ test('executor signs a POST request body hash and idempotency key', async () => 
   assert.equal(headers['Content-Type'], 'application/json');
 
   const payload = JSON.parse(
-    Buffer.from(headers['EXN-DATA']!, 'base64url').toString('utf8'),
+    Buffer.from(headers['EXN-DATA'], 'base64url').toString('utf8'),
   ) as Record<string, string>;
-  assert.equal(payload['idempotency_key'], 'my-key-1');
-  assert.equal(payload['body_hash'], computeBodyHash(call.init.body as string));
-  assert.equal(payload['method'], 'POST');
+  assert.equal(payload.idempotency_key, 'my-key-1');
+  assert.equal(payload.body_hash, computeBodyHash(call.init.body));
+  assert.equal(payload.method, 'POST');
 });
 
 test('executor throws ExnessApiError with business code on API error', async () => {
@@ -228,7 +228,7 @@ test('executor handles non-JSON error bodies', async () => {
 });
 
 test('executor wraps transport failures without ExnessApiError of its own', async () => {
-  const transport: Transport = async () => {
+  const transport: Transport = () => {
     throw new Error('ECONNREFUSED');
   };
   const executor = new SignedRequestExecutor({

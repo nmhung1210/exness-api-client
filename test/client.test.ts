@@ -21,7 +21,7 @@ function fakeTransport(
   handler: (call: Call) => unknown,
 ): { transport: Transport; calls: Call[] } {
   const calls: Call[] = [];
-  const transport: Transport = async (url, init) => {
+  const transport: Transport = (url, init) => {
     const call: Call = {
       url,
       method: init.method,
@@ -29,10 +29,12 @@ function fakeTransport(
       headers: init.headers as Record<string, string>,
     };
     calls.push(call);
-    return new Response(JSON.stringify(handler(call) ?? {}), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    });
+    return Promise.resolve(
+      new Response(JSON.stringify(handler(call) ?? {}), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
   };
   return { transport, calls };
 }
@@ -112,7 +114,7 @@ test('getCandleHistory builds the documented query string', async () => {
     from: new Date('2026-03-16T12:00:00.000Z'),
     count: -100,
   });
-  const query1 = new URL(calls[0]!.url).search;
+  const query1 = new URL(calls[0].url).search;
   assert.equal(
     query1,
     '?instrument=EURUSD&timeframe=M15&from=2026-03-16T12%3A00%3A00.000Z&count=-100',
@@ -125,7 +127,7 @@ test('getCandleHistory builds the documented query string', async () => {
     to: '2026-03-16T13:00:00+00:00',
     price_type: 'both',
   });
-  const query2 = new URL(calls[1]!.url).search;
+  const query2 = new URL(calls[1].url).search;
   assert.equal(query2.startsWith('?instrument=XAUUSD&price_type=both&timeframe=S1&from='), true);
   assert.ok(query2.includes('to=2026-03-16T13%3A00%3A00%2B00%3A00'), query2);
 });
@@ -141,7 +143,7 @@ test('history methods build documented queries', async () => {
     order_state: 'filled',
     instrument: 'EURUSD',
   });
-  const q = new URLSearchParams(new URL(calls[0]!.url).search);
+  const q = new URLSearchParams(new URL(calls[0].url).search);
   assert.equal(q.get('from'), '2026-01-01T00:00:00Z');
   assert.equal(q.get('to'), '2026-02-01T00:00:00Z');
   assert.equal(q.get('limit'), '200');
@@ -149,10 +151,10 @@ test('history methods build documented queries', async () => {
   assert.equal(q.get('instrument'), 'EURUSD');
 
   await client.getDealsHistory('123', { cursor: 'opaque-token', limit: 50 });
-  const q2 = new URLSearchParams(new URL(calls[1]!.url).search);
+  const q2 = new URLSearchParams(new URL(calls[1].url).search);
   assert.equal(q2.get('cursor'), 'opaque-token');
   assert.equal(q2.get('limit'), '50');
-  assert.equal(new URL(calls[1]!.url).pathname, '/v1/history/accounts/123/deals');
+  assert.equal(new URL(calls[1].url).pathname, '/v1/history/accounts/123/deals');
 });
 
 test('mutating methods use documented paths, bodies, and idempotency keys', async () => {
@@ -195,10 +197,10 @@ test('mutating methods use documented paths, bodies, and idempotency keys', asyn
     ],
   );
 
-  assert.deepEqual(JSON.parse(calls[0]!.body!), order);
-  assert.deepEqual(JSON.parse(calls[1]!.body!), { price: '1.0900' });
+  assert.deepEqual(JSON.parse(calls[0].body!), order);
+  assert.deepEqual(JSON.parse(calls[1].body!), { price: '1.0900' });
 
-  const closeQuery = new URLSearchParams(new URL(calls[4]!.url).search);
+  const closeQuery = new URLSearchParams(new URL(calls[4].url).search);
   assert.equal(closeQuery.get('volume'), '0.05');
   assert.equal(closeQuery.get('price'), '1.0700');
   assert.equal(closeQuery.get('deviation'), '2.5');
@@ -226,13 +228,13 @@ test('mutating methods auto-generate a valid idempotency key', async () => {
     side: 'buy',
     volume: '0.1',
   });
-  const key = calls[0]!.headers['EXN-IDEMPOTENCY-KEY'];
+  const key = calls[0].headers['EXN-IDEMPOTENCY-KEY'];
   assert.match(key, /^[A-Za-z0-9._~-]{5,128}$/);
   // The signed payload echoes the header value.
   const payload = JSON.parse(
-    Buffer.from(calls[0]!.headers['EXN-DATA'], 'base64url').toString('utf8'),
+    Buffer.from(calls[0].headers['EXN-DATA'], 'base64url').toString('utf8'),
   ) as Record<string, string>;
-  assert.equal(payload['idempotency_key'], key);
+  assert.equal(payload.idempotency_key, key);
 });
 
 test('invalid idempotency keys are rejected before any request is sent', async () => {
@@ -283,7 +285,7 @@ test('resolveAccessPoint signs the discovery request and caches the result', asy
     'https://ap-abc.exness.com/v1/configuration/accounts/123/account',
   );
   assert.equal(
-    calls[0]!.url.startsWith('https://gw.example.com/v1/trading/access-point'),
+    calls[0].url.startsWith('https://gw.example.com/v1/trading/access-point'),
     true,
   );
 });
@@ -306,7 +308,7 @@ test('setAccessPoint overrides discovery', async () => {
   client.setAccessPoint('123', 'https://manual.exness.com/');
   await client.getAccountDetails('123');
   assert.equal(
-    calls[0]!.url,
+    calls[0].url,
     'https://manual.exness.com/v1/configuration/accounts/123/account',
   );
 });
